@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Redfin Scraper — Real Estate Explorer</title>
+  <meta name="description" content="Search and filter real estate listings scraped from Redfin with advanced filters and beautiful results." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ═══════════════════════ RESET & TOKENS ══════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:          #0d0f14;
+      --surface:     #141720;
+      --surface2:    #1c2030;
+      --border:      rgba(255,255,255,.07);
+      --accent:      #e3524a;
+      --accent2:     #ff7b6e;
+      --accent-glow: rgba(227,82,74,.25);
+      --green:       #22c55e;
+      --text:        #e8eaf0;
+      --muted:       #7b8099;
+      --radius:      12px;
+      --radius-lg:   20px;
+      --transition:  .22s cubic-bezier(.4,0,.2,1);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; line-height: 1.5;
+    }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 99px; }
+
+    /* ═══════════════════════ LAYOUT ══════════════════════════ */
+    .app-wrapper { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 340px; flex-shrink: 0; background: var(--surface);
+      border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    }
+    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ═══════════════════════ SIDEBAR HEADER ══════════════════ */
+    .sidebar-header {
+      padding: 28px 24px 20px; border-bottom: 1px solid var(--border);
+      background: linear-gradient(135deg, var(--surface) 0%, #1a1d2e 100%);
+    }
+    .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+    .logo-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; box-shadow: 0 4px 12px var(--accent-glow);
+    }
+    .brand { font-size: 17px; font-weight: 700; letter-spacing: -.3px; }
+    .tagline { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+    /* Search */
+    .search-wrap { position: relative; }
+    .search-wrap input {
+      width: 100%; padding: 11px 14px 11px 40px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text); font-size: 14px;
+      font-family: inherit; outline: none; transition: var(--transition);
+    }
+    .search-wrap input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .search-wrap input::placeholder { color: var(--muted); }
+    .search-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .ac-dropdown {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 100;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden; display: none;
+      box-shadow: 0 16px 40px rgba(0,0,0,.5);
+    }
+    .ac-dropdown.open { display: block; }
+    .ac-item {
+      padding: 10px 14px; cursor: pointer; font-size: 13px;
+      border-bottom: 1px solid var(--border); transition: var(--transition);
+    }
+    .ac-item:last-child { border-bottom: none; }
+    .ac-item:hover { background: var(--accent); color: #fff; }
+    .ac-item .ac-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+    .ac-item:hover .ac-sub { color: rgba(255,255,255,.7); }
+
+    /* ═══════════════════════ SIDEBAR BODY ════════════════════ */
+    .sidebar-body { flex: 1; overflow-y: auto; padding: 20px; }
+    .filter-section { margin-bottom: 22px; }
+    .filter-title {
+      font-size: 10px; font-weight: 700; letter-spacing: 1.2px;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 10px;
+    }
+
+    /* Pills */
+    .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--surface2);
+      cursor: pointer; transition: var(--transition); color: var(--muted);
+    }
+    .pill:hover { border-color: var(--accent); color: var(--accent); }
+    .pill.active { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 2px 8px var(--accent-glow); }
+
+    /* Range inputs */
+    .range-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .range-input {
+      padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); font-size: 13px;
+      font-family: inherit; outline: none; transition: var(--transition); width: 100%;
+    }
+    .range-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .range-input::placeholder { color: var(--muted); font-size: 12px; }
+
+    /* Checkboxes */
+    .checkbox-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .checkbox-card {
+      display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface2); cursor: pointer; transition: var(--transition); font-size: 12px;
+    }
+    .checkbox-card input { display: none; }
+    .checkmark {
+      width: 15px; height: 15px; border-radius: 4px; border: 1px solid var(--border);
+      background: transparent; flex-shrink: 0; display: flex; align-items: center;
+      justify-content: center; transition: var(--transition); font-size: 10px;
+    }
+    .checkbox-card.checked { border-color: var(--accent); background: rgba(227,82,74,.1); }
+    .checkbox-card.checked .checkmark { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .checkbox-card:hover { border-color: var(--accent); }
+
+    /* Select */
+    .styled-select {
+      width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); font-size: 13px;
+      font-family: inherit; outline: none; cursor: pointer; transition: var(--transition);
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%237b8099' viewBox='0 0 16 16'%3E%3Cpath d='M7.247 11.14 2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 12px center;
+    }
+    .styled-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .pages-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
+    .pages-label { font-size: 12px; color: var(--muted); }
+
+    /* ═══════════════════════ SCRAPE BUTTON ═══════════════════ */
+    .sidebar-footer { padding: 16px 20px 24px; border-top: 1px solid var(--border); }
+    #scrape-btn {
+      width: 100%; padding: 13px; border-radius: var(--radius);
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; font-size: 14px; font-weight: 700; border: none;
+      cursor: pointer; transition: var(--transition); letter-spacing: .3px;
+      box-shadow: 0 4px 20px var(--accent-glow); position: relative; overflow: hidden;
+    }
+    #scrape-btn::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,.15), transparent);
+      opacity: 0; transition: var(--transition);
+    }
+    #scrape-btn:hover::before { opacity: 1; }
+    #scrape-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 28px var(--accent-glow); }
+    #scrape-btn:active { transform: translateY(0); }
+    #scrape-btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+
+    /* ═══════════════════════ MAIN HEADER ═════════════════════ */
+    .main-header {
+      padding: 22px 32px 18px; border-bottom: 1px solid var(--border);
+      background: var(--surface); display: flex; align-items: center;
+      justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .results-count { font-size: 22px; font-weight: 700; }
+    .results-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .header-right { display: flex; gap: 10px; align-items: center; }
+    .view-btns { display: flex; gap: 6px; }
+    .view-btn {
+      padding: 8px 12px; border-radius: 8px; background: var(--surface2);
+      border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+      transition: var(--transition); font-size: 14px;
+    }
+    .view-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .view-btn:hover:not(.active) { border-color: var(--accent); color: var(--accent); }
+    #export-btn {
+      padding: 8px 16px; border-radius: 8px; background: transparent;
+      border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+      font-size: 13px; font-family: inherit; transition: var(--transition);
+      display: flex; align-items: center; gap: 6px;
+    }
+    #export-btn:hover { border-color: var(--green); color: var(--green); }
+
+    /* ═══════════════════════ RESULTS AREA ════════════════════ */
+    .results-area { flex: 1; overflow-y: auto; padding: 24px 32px; }
+
+    /* States */
+    .state-container {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 400px; text-align: center; gap: 16px;
+    }
+    .state-icon { font-size: 56px; }
+    .state-title { font-size: 20px; font-weight: 600; }
+    .state-sub { font-size: 14px; color: var(--muted); max-width: 380px; }
+
+    /* Spinner */
+    .spinner {
+      width: 48px; height: 48px; border-radius: 50%;
+      border: 3px solid var(--surface2); border-top-color: var(--accent);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Status details while scraping */
+    .scrape-status-detail {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px 24px; margin-top: 8px;
+      font-size: 13px; color: var(--muted); text-align: left; min-width: 320px;
+    }
+    .status-step {
+      display: flex; align-items: center; gap: 10px; padding: 5px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .status-step:last-child { border-bottom: none; }
+    .step-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      background: var(--muted);
+    }
+    .step-dot.active { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); animation: pulse 1s ease-in-out infinite; }
+    .step-dot.done  { background: var(--green); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+
+    /* ═══════════════════════ CARDS ═══════════════════════════ */
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+    .cards-list { display: flex; flex-direction: column; gap: 12px; }
+
+    .prop-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); overflow: hidden; cursor: pointer;
+      transition: var(--transition); position: relative;
+    }
+    .prop-card:hover { border-color: rgba(227,82,74,.35); transform: translateY(-3px); box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+    .prop-card-header {
+      background: linear-gradient(135deg, var(--surface2) 0%, #141826 100%);
+      padding: 20px; position: relative; overflow: hidden;
+    }
+    .prop-card-header::before {
+      content: ''; position: absolute; top: -30px; right: -30px;
+      width: 100px; height: 100px; border-radius: 50%;
+      background: radial-gradient(circle, var(--accent-glow), transparent 70%);
+    }
+    .prop-type-badge {
+      display: inline-block; padding: 4px 10px; border-radius: 6px;
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px;
+      background: rgba(227,82,74,.15); color: var(--accent2);
+      border: 1px solid rgba(227,82,74,.25); margin-bottom: 10px;
+    }
+    .prop-price {
+      font-size: 24px; font-weight: 800; letter-spacing: -.5px;
+      background: linear-gradient(135deg, #fff, var(--accent2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .prop-address { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .prop-status-dot {
+      position: absolute; top: 16px; right: 16px; width: 8px; height: 8px;
+      border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(34,197,94,.2);
+    }
+    .prop-status-dot.sold { background: #e87878; box-shadow: 0 0 0 3px rgba(232,120,120,.2); }
+    .prop-stats { padding: 14px 20px; display: flex; border-bottom: 1px solid var(--border); }
+    .stat { flex: 1; text-align: center; border-right: 1px solid var(--border); }
+    .stat:last-child { border-right: none; }
+    .stat-num { font-size: 16px; font-weight: 700; }
+    .stat-label { font-size: 10px; color: var(--muted); margin-top: 1px; text-transform: uppercase; }
+    .prop-footer {
+      padding: 12px 20px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--muted);
+    }
+    .prop-footer a { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 12px; transition: var(--transition); }
+    .prop-footer a:hover { color: var(--accent2); }
+
+    /* List card */
+    .list-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 20px; display: flex; align-items: center; gap: 20px;
+      transition: var(--transition); cursor: pointer;
+    }
+    .list-card:hover { border-color: rgba(227,82,74,.35); background: var(--surface2); }
+    .list-price { font-size: 18px; font-weight: 800; color: var(--accent2); min-width: 130px; }
+    .list-addr { flex: 1; }
+    .list-addr .addr { font-size: 14px; font-weight: 500; }
+    .list-addr .sub  { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .list-stats { display: flex; gap: 16px; color: var(--muted); font-size: 13px; }
+    .list-link { color: var(--accent); font-size: 13px; text-decoration: none; font-weight: 600; }
+    .list-link:hover { color: var(--accent2); }
+
+    /* Progress bar */
+    #progress-bar {
+      height: 2px; background: linear-gradient(90deg, var(--accent), var(--accent2));
+      position: fixed; top: 0; left: 0; width: 0; z-index: 9999;
+      transition: width .4s ease, opacity .3s ease;
+    }
+
+    /* Toast */
+    .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; }
+    .toast {
+      padding: 12px 18px; border-radius: 10px; font-size: 13px; font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0,0,0,.4); animation: slideUp .25s ease; max-width: 320px;
+    }
+    .toast.success { background: rgba(34,197,94,.15); border: 1px solid rgba(34,197,94,.3); color: #86efac; }
+    .toast.error   { background: rgba(227,82,74,.15); border: 1px solid rgba(227,82,74,.3); color: var(--accent2); }
+    .toast.info    { background: rgba(255,255,255,.05); border: 1px solid var(--border); color: var(--text); }
+    @keyframes slideUp { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+    @media (max-width: 768px) {
+      .app-wrapper { flex-direction: column; }
+      .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      .cards-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div id="progress-bar"></div>
+
+<div class="app-wrapper">
+  <!-- ═══ SIDEBAR ═══ -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">
+        <div class="logo-icon">🏠</div>
+        <div>
+          <div class="brand">Redfin Explorer</div>
+          <div class="tagline">Real Estate Scraper · Selenium</div>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="location-input" placeholder="City, ZIP or Neighborhood…" autocomplete="off" />
+        <div class="ac-dropdown" id="ac-dropdown"></div>
+      </div>
+    </div>
+
+    <div class="sidebar-body">
+
+      <div class="filter-section">
+        <div class="filter-title">Listing Status</div>
+        <div class="pill-group">
+          <button class="pill active" data-status="for_sale">For Sale</button>
+          <button class="pill" data-status="for_rent">For Rent</button>
+          <button class="pill" data-status="sold">Recently Sold</button>
+        </div>
+      </div>
+
+      <div class="filter-section">
+        <div class="filter-title">Price Range</div>
+        <div class="range-row">
+          <input class="range-input" type="number" id="min-price" placeholder="Min $" step="10000" />
+          <input class="range-input" type="number" id="max-price" placeholder="Max $" step="10000" />
+        </div>
+      </div>
+
+      <div class="filter-section">
+        <div class="filter-title">Bedrooms</div>
+        <div class="range-row">
+          <input class="range-input" type="number" id="min-beds" placeholder="Min" min="0" max="20" />
+          <input class="range-input" type="number" id="max-beds" placeholder="Max" min="0" max="20" />
+        </div>
+      </div>
+
+      <div class="filter-section">
+        <div class="filter-title">Bathrooms</div>
+        <div class="range-row">
+          <input class="range-input" type="number" id="min-baths" placeholder="Min" min="0" step="0.5" />
+          <input class="range-input" type="number" id="max-baths" placeholder="Max" min="0" step="0.5" />
+        </div>
+      </div>
+
+      <div class="filter-section">
+        <div class="filter-title">Square Footage</div>
+        <div class="range-row">
+          <input class="range-input" type="number" id="min-sqft" placeholder="Min sqft" />
+          <input class="range-input" type="number" id="max-sqft" placeholder="Max sqft" />
+        </div>
+      </div>
+
+      <div class="filter-section">
+        <div class="filter-title">Property Type</div>
+        <div class="checkbox-grid">
+          <label class="checkbox-card checked"><input type="checkbox" value="house" checked /><span class="checkmark">✓</span><span>🏠 House</span></label>
+          <label class="checkbox-card"><input type="checkbox" value="condo" /><span class="checkmark"></span><span>🏢 Condo</span></label>
+          <label class="checkbox-card"><input type="checkbox" value="townhouse" /><span class="checkmark"></span><span>🏘 Townhouse</span></label>
+          <label class="checkbox-card"><input type="checkbox" value="multifamily" /><span class="checkmark"></span><span>🏗 Multi-Family</span></label>
+          <label class="checkbox-card"><input type="checkbox" value="land" /><span class="checkmark"></span><span>🌿 Land</span></label>
+          <label class="checkbox-card"><input type="checkbox" value="other" /><span class="checkmark"></span><span>📦 Other</span></label>
+        </div>
+      </div>
+
+      <div class="filter-section">
+        <div class="filter-title">Sort By</div>
+        <select class="styled-select" id="sort-order">
+          <option value="recommended">⭐ Recommended</option>
+          <option value="newest">🆕 Newest</option>
+          <option value="price_low">💲 Price: Low → High</option>
+          <option value="price_high">💰 Price: High → Low</option>
+          <option value="sqft">📐 Square Footage</option>
+          <option value="price_reduced">📉 Price Reduced</option>
+          <option value="walk_score">🚶 Walk Score</option>
+        </select>
+      </div>
+
+      <div class="filter-section">
+        <div class="filter-title">Pages to Scrape</div>
+        <div class="pages-row">
+          <span class="pages-label">≈350 listings/page</span>
+          <select class="styled-select" id="max-pages">
+            <option value="1" selected>1  (≈350)</option>
+            <option value="2">2  (≈700)</option>
+            <option value="3">3  (≈1050)</option>
+            <option value="5">5  (≈1750)</option>
+          </select>
+        </div>
+      </div>
+
+    </div><!-- /sidebar-body -->
+
+    <div class="sidebar-footer">
+      <button id="scrape-btn" onclick="doScrape()">🔎 &nbsp; Scrape Listings</button>
+    </div>
+  </aside>
+
+  <!-- ═══ MAIN ═══ -->
+  <main class="main">
+    <header class="main-header">
+      <div>
+        <div class="results-count" id="results-count">0 Listings</div>
+        <div class="results-sub" id="results-sub">Enter a location and click Scrape</div>
+      </div>
+      <div class="header-right">
+        <div class="view-btns">
+          <button class="view-btn active" id="btn-grid" onclick="setView('grid')" title="Grid view">⊞</button>
+          <button class="view-btn" id="btn-list" onclick="setView('list')" title="List view">☰</button>
+        </div>
+        <button id="export-btn" onclick="exportCSV()">⬇ Export CSV</button>
+      </div>
+    </header>
+
+    <div class="results-area" id="results-area">
+      <div class="state-container">
+        <div class="state-icon">🏙️</div>
+        <div class="state-title">Ready to Explore</div>
+        <div class="state-sub">Search any city, ZIP, or neighborhood. A real Chrome browser will fetch listings directly from Redfin.</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+/* ══════════════════════════════ STATE ══════════════════════════════ */
+let allListings = [];
+let currentView = 'grid';
+let activeStatus = 'for_sale';
+let currentJobId = null;
+let pollTimer = null;
+let acTimer;
+
+/* ══════════════════════════════ AUTOCOMPLETE ═══════════════════════ */
+const locInput   = document.getElementById('location-input');
+const acDropdown = document.getElementById('ac-dropdown');
+
+locInput.addEventListener('input', e => {
+  clearTimeout(acTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) { acDropdown.classList.remove('open'); return; }
+  acTimer = setTimeout(() => fetchAC(q), 320);
+});
+locInput.addEventListener('blur', () => setTimeout(() => acDropdown.classList.remove('open'), 200));
+locInput.addEventListener('keyup', e => { if (e.key === 'Enter') { acDropdown.classList.remove('open'); doScrape(); } });
+
+async function fetchAC(q) {
+  try {
+    const res  = await fetch(`/api/autocomplete?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (!data.length) { acDropdown.classList.remove('open'); return; }
+    acDropdown.innerHTML = data.map(i => `
+      <div class="ac-item" onclick="pickAC('${esc(i.name + (i.subName ? ', ' + i.subName : ''))}')">
+        ${esc(i.name)}
+        ${i.subName ? `<div class="ac-sub">${esc(i.subName)}</div>` : ''}
+      </div>`).join('');
+    acDropdown.classList.add('open');
+  } catch {}
+}
+
+function pickAC(name) {
+  locInput.value = name;
+  acDropdown.classList.remove('open');
+}
+
+/* ══════════════════════════════ STATUS PILLS ═══════════════════════ */
+document.querySelectorAll('.pill[data-status]').forEach(p => {
+  p.addEventListener('click', () => {
+    document.querySelectorAll('.pill[data-status]').forEach(x => x.classList.remove('active'));
+    p.classList.add('active');
+    activeStatus = p.dataset.status;
+  });
+});
+
+/* ══════════════════════════════ CHECKBOXES ═════════════════════════ */
+document.querySelectorAll('.checkbox-card').forEach(card => {
+  card.addEventListener('click', () => {
+    const inp = card.querySelector('input');
+    inp.checked = !inp.checked;
+    card.classList.toggle('checked', inp.checked);
+    const mark = card.querySelector('.checkmark');
+    mark.textContent = inp.checked ? '✓' : '';
+  });
+});
+
+function getCheckedTypes() {
+  return Array.from(document.querySelectorAll('.checkbox-card input:checked')).map(i => i.value);
+}
+
+/* ══════════════════════════════ SCRAPE ═════════════════════════════ */
+async function doScrape() {
+  const location = locInput.value.trim();
+  if (!location) { toast('Please enter a location first.', 'error'); return; }
+
+  const btn = document.getElementById('scrape-btn');
+  btn.disabled = true;
+  btn.innerHTML = '⏳ &nbsp; Starting…';
+  setProgress(15);
+
+  showLoading('🚀 Launching Chrome browser…', 'launching');
+
+  const payload = {
+    location,
+    status:         activeStatus,
+    min_price:      numVal('min-price'),
+    max_price:      numVal('max-price'),
+    min_beds:       numVal('min-beds'),
+    max_beds:       numVal('max-beds'),
+    min_baths:      numVal('min-baths'),
+    max_baths:      numVal('max-baths'),
+    min_sqft:       numVal('min-sqft'),
+    max_sqft:       numVal('max-sqft'),
+    property_types: getCheckedTypes(),
+    sort_order:     document.getElementById('sort-order').value,
+    max_pages:      parseInt(document.getElementById('max-pages').value),
+  };
+
+  try {
+    const res  = await fetch('/api/scrape', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      showError(data.error);
+      resetBtn();
+      return;
+    }
+
+    currentJobId = data.job_id;
+    btn.innerHTML = '⏳ &nbsp; Scraping…';
+    setProgress(30);
+    showLoading('🌐 Navigating to Redfin…', 'navigating');
+    startPolling();
+
+  } catch (err) {
+    showError('Could not reach server. Is app.py running?');
+    resetBtn();
+  }
+}
+
+/* ══════════════════════════════ POLLING ════════════════════════════ */
+let pollStep = 0;
+const POLL_STEPS = [
+  { msg: '🌐 Navigating to Redfin…',        key: 'navigating'  },
+  { msg: '🔍 Resolving location…',            key: 'resolving'   },
+  { msg: '📡 Fetching listings via Chrome…',  key: 'fetching'    },
+  { msg: '📊 Parsing CSV data…',              key: 'parsing'     },
+  { msg: '✅ Normalizing results…',           key: 'normalizing' },
+];
+
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollStep = 0;
+  pollTimer = setInterval(poll, 3000);
+}
+
+async function poll() {
+  if (!currentJobId) return;
+
+  // Rotate loading message
+  pollStep = Math.min(pollStep + 1, POLL_STEPS.length - 1);
+  const { msg } = POLL_STEPS[pollStep];
+  updateLoadingMsg(msg);
+  setProgress(30 + pollStep * 12);
+
+  try {
+    const res  = await fetch(`/api/status/${currentJobId}`);
+    const data = await res.json();
+
+    if (data.status === 'done') {
+      clearInterval(pollTimer);
+      allListings = data.listings || [];
+      renderListings(allListings);
+      document.getElementById('results-count').textContent = `${allListings.length.toLocaleString()} Listings`;
+      document.getElementById('results-sub').textContent = `— ${locInput.value}`;
+      setProgress(100);
+      setTimeout(() => setProgress(0, true), 600);
+      toast(`✅ Scraped ${allListings.length} listings!`, 'success');
+      resetBtn();
+    } else if (data.status === 'error') {
+      clearInterval(pollTimer);
+      showError(data.error || 'Scraping failed.');
+      resetBtn();
+    }
+    // else: queued / running → keep polling
+  } catch {}
+}
+
+/* ══════════════════════════════ RENDER ═════════════════════════════ */
+function renderListings(listings) {
+  const area = document.getElementById('results-area');
+  if (!listings.length) {
+    area.innerHTML = `<div class="state-container"><div class="state-icon">🔍</div>
+      <div class="state-title">No Listings Found</div>
+      <div class="state-sub">Try a different location or relax your filters.</div></div>`;
+    return;
+  }
+  if (currentView === 'grid') {
+    area.innerHTML = `<div class="cards-grid">${listings.map(cardHTML).join('')}</div>`;
+  } else {
+    area.innerHTML = `<div class="cards-list">${listings.map(listCardHTML).join('')}</div>`;
+  }
+}
+
+function cardHTML(l) {
+  const sold = (l.status || '').toLowerCase().includes('sold');
+  const link = l.url || '#';
+  return `
+  <div class="prop-card" onclick="window.open('${esc(link)}','_blank')">
+    <div class="prop-card-header">
+      <div class="prop-status-dot ${sold ? 'sold' : ''}"></div>
+      <div class="prop-type-badge">${esc(l.property_type || 'Property')}</div>
+      <div class="prop-price">${esc(l.price || 'N/A')}</div>
+      <div class="prop-address">${esc(l.address)}, ${esc(l.city)}, ${esc(l.state)} ${esc(l.zip)}</div>
+    </div>
+    <div class="prop-stats">
+      <div class="stat"><div class="stat-num">${esc(l.beds)}</div><div class="stat-label">Beds</div></div>
+      <div class="stat"><div class="stat-num">${esc(l.baths)}</div><div class="stat-label">Baths</div></div>
+      <div class="stat"><div class="stat-num">${fmtSqft(l.sqft)}</div><div class="stat-label">Sq Ft</div></div>
+      <div class="stat"><div class="stat-num">${esc(l.year_built)}</div><div class="stat-label">Built</div></div>
+    </div>
+    <div class="prop-footer">
+      <span>${l.price_sqft !== 'N/A' ? esc(l.price_sqft) + '/sqft' : '📅 ' + esc(l.days_on_mkt) + ' days'}</span>
+      <a href="${esc(link)}" target="_blank" onclick="event.stopPropagation()">View on Redfin →</a>
+    </div>
+  </div>`;
+}
+
+function listCardHTML(l) {
+  const link = l.url || '#';
+  return `
+  <div class="list-card" onclick="window.open('${esc(link)}','_blank')">
+    <div class="list-price">${esc(l.price || 'N/A')}</div>
+    <div class="list-addr">
+      <div class="addr">${esc(l.address)}</div>
+      <div class="sub">${esc(l.city)}, ${esc(l.state)} ${esc(l.zip)}</div>
+    </div>
+    <div class="list-stats">
+      <span>🛏 ${esc(l.beds)}</span>
+      <span>🚿 ${esc(l.baths)}</span>
+      <span>📐 ${fmtSqft(l.sqft)}</span>
+      <span>🏠 ${esc(l.property_type)}</span>
+    </div>
+    <a class="list-link" href="${esc(link)}" target="_blank" onclick="event.stopPropagation()">→</a>
+  </div>`;
+}
+
+/* ══════════════════════════════ VIEW ═══════════════════════════════ */
+function setView(v) {
+  currentView = v;
+  document.getElementById('btn-grid').classList.toggle('active', v === 'grid');
+  document.getElementById('btn-list').classList.toggle('active', v === 'list');
+  if (allListings.length) renderListings(allListings);
+}
+
+/* ══════════════════════════════ EXPORT ═════════════════════════════ */
+function exportCSV() {
+  if (!allListings.length) { toast('No data to export.', 'info'); return; }
+  const headers = Object.keys(allListings[0]);
+  const rows    = allListings.map(l => headers.map(h => `"${String(l[h]??'').replace(/"/g,'""')}"`).join(','));
+  const csv     = [headers.join(','), ...rows].join('\n');
+  const blob    = new Blob([csv], {type:'text/csv'});
+  const a       = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download:`redfin_${Date.now()}.csv`});
+  a.click();
+  toast('CSV downloaded!', 'success');
+}
+
+/* ══════════════════════════════ UI HELPERS ═════════════════════════ */
+function showLoading(msg = 'Scraping…', step = '') {
+  document.getElementById('results-area').innerHTML = `
+    <div class="state-container">
+      <div class="spinner"></div>
+      <div class="state-title" id="loading-title">${esc(msg)}</div>
+      <div class="scrape-status-detail">
+        <div class="status-step">
+          <div class="step-dot ${step==='launching'?'active':'done'}"></div>
+          <span>Launching Chrome browser</span>
+        </div>
+        <div class="status-step">
+          <div class="step-dot ${step==='navigating'?'active':step==='launching'?'':'done'}"></div>
+          <span>Navigating to Redfin</span>
+        </div>
+        <div class="status-step">
+          <div class="step-dot ${step==='fetching'?'active':''}"></div>
+          <span>Fetching listing data via browser JS</span>
+        </div>
+        <div class="status-step">
+          <div class="step-dot ${step==='parsing'?'active':''}"></div>
+          <span>Parsing & normalizing results</span>
+        </div>
+      </div>
+      <div class="state-sub" style="margin-top:8px;">Chrome opens in background (headless). This usually takes 15–40 seconds.</div>
+    </div>`;
+}
+
+function updateLoadingMsg(msg) {
+  const el = document.getElementById('loading-title');
+  if (el) el.textContent = msg;
+}
+
+function showError(msg) {
+  document.getElementById('results-area').innerHTML = `
+    <div class="state-container">
+      <div class="state-icon">⚠️</div>
+      <div class="state-title">Scrape Failed</div>
+      <div class="state-sub">${esc(msg)}</div>
+    </div>`;
+  toast(msg, 'error');
+}
+
+function resetBtn() {
+  const btn = document.getElementById('scrape-btn');
+  btn.disabled = false;
+  btn.innerHTML = '🔎 &nbsp; Scrape Listings';
+}
+
+function numVal(id) {
+  const v = document.getElementById(id).value;
+  return v === '' ? null : parseFloat(v);
+}
+
+function fmtSqft(s) {
+  if (!s || s === 'N/A') return 'N/A';
+  const n = parseFloat(String(s).replace(/,/g,''));
+  return isNaN(n) ? s : n.toLocaleString();
+}
+
+function esc(str) {
+  if (str == null) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function setProgress(pct, hide=false) {
+  const b = document.getElementById('progress-bar');
+  b.style.width = pct + '%';
+  if (hide) { b.style.opacity='0'; setTimeout(()=>{ b.style.width='0'; b.style.opacity='1'; }, 400); }
+}
+
+function toast(msg, type='info') {
+  const c  = document.getElementById('toast-container');
+  const el = Object.assign(document.createElement('div'), {className:`toast ${type}`, textContent: msg});
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+</script>
+</body>
+</html>
